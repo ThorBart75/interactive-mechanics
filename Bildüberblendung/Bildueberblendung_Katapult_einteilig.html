@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bildvergleich</title>
+
+  <style>
+    body {
+      margin: 0;
+      background: #101923;
+      color: white;
+      font: 16px system-ui, sans-serif;
+    }
+
+    main {
+      position: relative;
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+      --position: 50%;
+      --anteil: 0.5;
+    }
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #101923;
+    }
+
+    /* Trennlinie: Bild B ist links vom Griff sichtbar. */
+    [data-modus="trennlinie"] #bildB {
+      clip-path: inset(0 calc(100% - var(--position)) 0 0);
+    }
+
+    /* Weich: Die Griffposition bestimmt die Deckkraft von Bild B. */
+    [data-modus="weich"] #bildB {
+      opacity: var(--anteil);
+    }
+
+    .linie {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--position);
+      width: 2px;
+      transform: translateX(-50%);
+      background: white;
+      box-shadow: 0 0 4px #000;
+      pointer-events: none;
+    }
+
+    .griff {
+      position: absolute;
+      top: 50%;
+      left: clamp(23px, var(--position), calc(100% - 23px));
+      transform: translate(-50%, -50%);
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border: 2px solid white;
+      border-radius: 50%;
+      background: #152331dd;
+      font-size: 24px;
+      pointer-events: none;
+    }
+
+    /* So lässt sich der Griff von jeder Stelle im Bild aus verschieben. */
+    #regler {
+      position: absolute;
+      inset: 0 -22px;
+      width: calc(100% + 44px);
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      appearance: none;
+      opacity: 0;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    #regler::-webkit-slider-thumb {
+      appearance: none;
+      width: 44px;
+      height: 44px;
+    }
+
+    #regler::-moz-range-thumb {
+      width: 44px;
+      height: 44px;
+      border: 0;
+    }
+
+    #regler:focus-visible ~ .griff {
+      outline: 3px solid #60d6c0;
+      outline-offset: 2px;
+    }
+
+    .moduswahl {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 8px;
+      background: #152331;
+    }
+
+    .moduswahl button {
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .moduswahl button[aria-pressed="true"] {
+      background: #b4e7dc;
+      color: #102723;
+    }
+
+    .moduswahl button:focus-visible {
+      outline: 2px solid white;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Startmodus: "trennlinie" oder "weich" -->
+  <main data-modus="trennlinie">
+
+    <!-- Hier die beiden Bildpfade eintragen -->
+    <img id="bildA" src="Katapult_einteilig_Realität.png" alt="Bild A">
+    <img id="bildB" src="Katapult_einteilig_Modell.png" alt="Bild B">
+
+    <!-- value="50" startet mit dem Griff in der Mitte. -->
+    <input id="regler" type="range" min="0" max="100"
+           step="0.1" value="0" aria-label="Anteil von Bild B">
+
+    <div class="linie" aria-hidden="true"></div>
+    <span class="griff" aria-hidden="true">↔</span>
+
+    <div class="moduswahl" role="group" aria-label="Darstellung">
+      <button type="button" value="trennlinie" aria-pressed="true">
+        Trennlinie
+      </button>
+      <button type="button" value="weich" aria-pressed="false">
+        Weich
+      </button>
+    </div>
+  </main>
+
+  <script>
+    const vergleich = document.querySelector('main');
+    const regler = document.getElementById('regler');
+    const tasten = document.querySelectorAll('.moduswahl button');
+
+    function modusWaehlen(modus) {
+      vergleich.dataset.modus = modus;
+
+      for (const taste of tasten) {
+        taste.setAttribute('aria-pressed', String(taste.value === modus));
+      }
+    }
+
+    function reglerAktualisieren() {
+      vergleich.style.setProperty('--position', regler.value + '%');
+      vergleich.style.setProperty('--anteil', Number(regler.value) / 100);
+    }
+
+    for (const taste of tasten) {
+      taste.addEventListener('click', () => modusWaehlen(taste.value));
+    }
+
+    regler.addEventListener('input', reglerAktualisieren);
+
+    modusWaehlen(vergleich.dataset.modus);
+    reglerAktualisieren();
+  </script>
+</body>
+</html>
