@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Basketballroboter – Schiefer Wurf</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+          integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+            integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+    <style>
+        * { box-sizing: border-box; }
+        :root { --ink:#243447; --muted:#526171; --line:#d7dfe7; --blue:#2367a0; --green:#237553; --red:#b42329; --orange:#b56b22; }
+        body { margin:0; color:var(--ink); background:#fff; font:14px system-ui,sans-serif; }
+        main { max-width:1440px; margin:auto; padding:8px 12px; }
+        .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:7px 15px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+        .toolbar label { display:flex; align-items:center; gap:5px; }
+        select,button { border:1px solid #aebac5; border-radius:4px; background:white; color:var(--ink); font:inherit; padding:5px 8px; }
+        button { cursor:pointer; }
+        button:hover { background:#f1f5f9; }
+        input { accent-color:var(--blue); }
+        .workspace { display:grid; grid-template-columns:minmax(0, 1fr) minmax(245px, 30%); gap:12px; padding-top:8px; align-items:start; }
+        .graph { min-width:0; }
+        svg { display:block; width:100%; height:auto; overflow:hidden; background:white; }
+        .controls { display:grid; grid-template-columns:1fr; gap:5px; border-left:1px solid var(--line); padding-left:12px; }
+        .parameter { min-width:0; }
+        .parameter label { display:flex; justify-content:space-between; align-items:baseline; gap:5px; font-size:14px; }
+        .parameter input { display:block; width:100%; height:18px; margin:2px 0 0; cursor:pointer; }
+        .parameter[hidden], [hidden] { display:none !important; }
+        .parameter input:disabled { cursor:default; opacity:.5; }
+        .group { color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); padding:3px 0; margin-top:3px; }
+        .math { font-family: "KaTeX_Main", "CMU Serif", "Cambria Math", "Times New Roman", serif; }
+        .math .katex { font-size:1.04em; }
+        output { white-space:nowrap; font-variant-numeric:tabular-nums; }
+        .formula { font-size:14px; text-align:center; padding:5px; min-height:28px; color:var(--muted); }
+        .legend { display:flex; flex-wrap:wrap; justify-content:center; gap:5px 16px; font-size:12px; padding:4px 0; }
+        .legend > span { display:inline-flex; align-items:center; gap:6px; }
+        .swatch { display:inline-block; width:24px; height:0; border-top:3px solid; }
+        .results { border-top:1px solid var(--line); margin-top:5px; padding-top:6px; }
+        .result { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 14px; font-size:13px; border-bottom:1px solid #edf1f5; padding:5px 2px; }
+        .result strong { font-size:13px; }
+        .ok { color:var(--green); } .bad { color:var(--red); } .neutral { color:var(--muted); }
+        .note { font-size:11.5px; color:var(--muted); line-height:1.4; margin:4px 0; }
+        .axis { font-family:"KaTeX_Main", "Cambria Math", serif; font-size:14px; fill:var(--muted); }
+        .svg-math { font-size:15px; color:var(--ink); white-space:nowrap; }
+        @media (max-width:660px) { .workspace { grid-template-columns:1fr; } .controls { border-left:0; border-top:1px solid var(--line); padding:8px 0 0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; } .group { grid-column:1/-1; } }
+    </style>
+</head>
+<body>
+<main>
+    <div class="toolbar">
+        <label for="mode">Modus
+            <select id="mode">
+                <option value="free">Freies Experimentieren</option>
+                <option value="angle">Winkel einstellen – Geschwindigkeit berechnen</option>
+                <option value="speed">Geschwindigkeit einstellen – Winkel berechnen</option>
+                <option value="boundary">Grenzflugbahn am Hindernis</option>
+                <option value="optimal">Minimale Abwurfgeschwindigkeit</option>
+            </select>
+        </label>
+        <label><input id="blockOn" type="checkbox"> Hindernis</label>
+        <label><input id="dragOn" type="checkbox"> Luftwiderstand</label>
+        <label><input id="windOn" type="checkbox"> Wind</label>
+        <button id="reset" type="button">Zurücksetzen</button>
+    </div>
+    <div class="workspace">
+        <section class="graph" aria-label="Flugbahn und Ergebnisse">
+            <div class="formula math" id="equation"></div>
+            <svg id="plot" viewBox="0 0 800 440" role="img" aria-label="Flugbahnen des Basketballs im x-y-Diagramm"></svg>
+            <div class="legend" id="legend"></div>
+            <div id="results" class="results" aria-live="polite"></div>
+            <p class="note" id="message"></p>
+            <p class="note">Massenpunktmodell; Korb als Zielpunkt. Treffer nur bei Annäherung von oben. Hindernis als vertikale Linie; Grenzberührung gilt mathematisch als zulässig. Keine Ballabmessungen, kein Drall.</p>
+        </section>
+        <section class="controls" aria-label="Parameter">
+            <div class="group">Abwurf und Ziel</div>
+            <div class="parameter" id="row-v"><label for="v"><span>Geschwindigkeit <span class="math" data-tex="v_0"></span></span><output id="out-v" class="math"></output></label><input id="v" type="range" min="2" max="22" step="0.05" value="8.5" aria-label="Abwurfgeschwindigkeit"></div>
+            <div class="parameter" id="row-angle"><label for="angle"><span>Winkel <span class="math" data-tex="\varphi_0"></span></span><output id="out-angle" class="math"></output></label><input id="angle" type="range" min="5" max="85" step="0.5" value="60" aria-label="Abwurfwinkel"></div>
+            <div class="parameter" id="row-W"><label for="W"><span>Entfernung <span class="math" data-tex="W"></span></span><output id="out-W" class="math"></output></label><input id="W" type="range" min="1" max="15" step="0.1" value="5" aria-label="Horizontale Entfernung zum Korb"></div>
+            <div class="parameter" id="row-y0"><label for="y0"><span>Abwurfhöhe <span class="math" data-tex="y_0"></span></span><output id="out-y0" class="math"></output></label><input id="y0" type="range" min="0.5" max="2.8" step="0.05" value="1.5" aria-label="Abwurfhöhe"></div>
+            <div class="parameter"><label><span>Korbhöhe</span><span class="math" data-tex="y_K=3{,}05\,\mathrm{m}"></span></label></div>
+            <div class="group" id="blockGroup" hidden>Hindernis</div>
+            <div class="parameter" id="row-xb" hidden><label for="xb"><span>Position <span class="math" data-tex="x_{\mathrm{Block}}"></span></span><output id="out-xb" class="math"></output></label><input id="xb" type="range" min="0.1" max="4.9" step="0.1" value="1.5" aria-label="Position des Hindernisses"></div>
+            <div class="parameter" id="row-hb" hidden><label for="hb"><span>Höhe <span class="math" data-tex="H_{\mathrm{Block}}"></span></span><output id="out-hb" class="math"></output></label><input id="hb" type="range" min="0.5" max="4.5" step="0.05" value="2.95" aria-label="Höhe des Hindernisses"></div>
+            <div class="group" id="airGroup" hidden>Luft und Wind</div>
+            <div class="parameter" id="row-d" hidden><label for="d"><span>Dämpfung <span class="math" data-tex="d"></span></span><output id="out-d" class="math"></output></label><input id="d" type="range" min="0" max="0.6" step="0.01" value="0.12" aria-label="Viskoser Dämpfungsparameter"></div>
+            <div class="parameter" id="row-m" hidden><label for="m"><span>Ballmasse <span class="math" data-tex="m"></span></span><output id="out-m" class="math"></output></label><input id="m" type="range" min="0.4" max="0.8" step="0.01" value="0.62" aria-label="Ballmasse"></div>
+            <div class="parameter" id="row-wind" hidden><label for="wind"><span>Wind <span class="math" data-tex="v_{\mathrm{Luft}}"></span></span><output id="out-wind" class="math"></output></label><input id="wind" type="range" min="-8" max="8" step="0.1" value="0" aria-label="Horizontale Windgeschwindigkeit, negativ bei Gegenwind"></div>
+            <p class="note" id="windNote" hidden>Negativ: Gegenwind. Positiv: Rückenwind. Ohne Luftwiderstand hat Wind keinen Einfluss.</p>
+        </section>
+    </div>
+</main>
+<script>
+    "use strict";
+    // Konstanten, Einstellungen und mathematische Beschriftung.
+    const $ = id => document.getElementById(id);
+    const g = 9.81, yK = 3.05, TMAX = 20, EPS = 1e-8;
+    const rad = a => a * Math.PI / 180;
+    const deg = a => a * 180 / Math.PI;
+    const val = id => Number($(id).value);
+    const num = (x, n=2) => Number.isFinite(x) ? (Math.abs(x)<.5*10**(-n)?0:x).toFixed(n).replace('.', '{,}') : '\\text{–}';
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    function math(el, tex) {
+        el.dataset.tex = tex;
+        if (window.katex) katex.render(tex, el, {throwOnError:false});
+        else {
+            // Lesbare Unicode-Ersatzdarstellung, falls das CDN nicht erreichbar ist.
+            const sub={'0':'₀','K':'ₖ','x':'ₓ','y':'ᵧ'};
+            el.textContent=tex.replace(/\{,\}/g, ',').replace(/\\(?:mathrm|text)\{([^}]+)\}/g,'$1')
+                .replace(/\\mathrm\s+([a-zA-Z])/g,'$1').replace(/\\ddot\{([xy])\}/g,'$1\u0308')
+                .replace(/\\dot\{([xy])\}/g,'$1\u0307').replace(/\\varphi/g,'φ').replace(/\\alpha/g,'α')
+                .replace(/\\Delta/g,'Δ').replace(/\\geq/g,'≥').replace(/\\leq/g,'≤')
+                .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g,'($1/$2)').replace(/\^\\circ/g,'°').replace(/\\qquad/g,'    ').replace(/\\,/g,' ')
+                .replace(/_\{([^}]+)\}/g,'_$1').replace(/_([0Kxy])/g,(_,c)=>sub[c]);
+        }
+    }
+    const mspan = tex => `<span class="math" data-tex="${esc(tex)}"></span>`;
+    function renderMath(root=document) { root.querySelectorAll('[data-tex]').forEach(el=>math(el,el.dataset.tex)); }
+    function params() {
+        return { W:val('W'), y0:val('y0'), xb:val('xb'), hb:val('hb'), block:$('blockOn').checked,
+            k:$('dragOn').checked ? val('d')/val('m') : 0,
+            w:$('windOn').checked ? val('wind') : 0 };
+    }
+
+    // Analytische Lösung: lineare Widerstandskraft relativ zur horizontal bewegten Luft.
+    // q = (1-exp(-kt))/k, r = (t-q)/k. Reihenentwicklung verhindert Auslöschung für kleine kt.
+    function factors(t,k) {
+        const z=k*t;
+        if (Math.abs(z)<1e-4) return { e:Math.exp(-z), q:t*(1-z/2+z*z/6-z*z*z/24), r:t*t*(.5-z/6+z*z/24-z*z*z/120), s:t*(z/2-z*z/6+z*z*z/24) };
+        const q=-Math.expm1(-z)/k;
+        return {e:Math.exp(-z), q, r:(t-q)/k, s:t-q};
+    }
+    function state(t,u,v,p) {
+        const {e,q,r,s}=factors(t,p.k);
+        return {x:u*q+p.w*s, y:p.y0+v*q-g*r, vx:u*e+p.w*(1-e), vy:v*e-g*q};
+    }
+    // Ein Zielpunkt legt für jede positive Flugzeit die beiden Anfangskomponenten eindeutig fest.
+    function target(t,p) {
+        const {q,r,s}=factors(t,p.k);
+        const u=(p.W-p.w*s)/q, v=(yK-p.y0+g*r)/q;
+        const end=state(t,u,v,p);
+        return {u,v,t,speed:Math.hypot(u,v),angle:Math.atan2(v,u),end};
+    }
+    function bisect(f,a,b) {
+        let fa=f(a), fb=f(b);
+        if (Math.abs(fa)<1e-11) return a;
+        if (Math.abs(fb)<1e-11) return b;
+        if (fa*fb>0) return NaN;
+        for (let i=0;i<65;i++) {
+            const mid=(a+b)/2, fm=f(mid);
+            if (Math.abs(fm)<1e-12 || b-a<1e-10) return mid;
+            if (fa*fm<=0) { b=mid; fb=fm; } else { a=mid; fa=fm; }
+        }
+        return (a+b)/2;
+    }
+    function extremum(f,a,b,sign=1) {
+        // Goldener Schnitt auf einem lokal eingegrenzten Extremum.
+        const ratio=(Math.sqrt(5)-1)/2;
+        let c=b-ratio*(b-a), d=a+ratio*(b-a), fc=sign*f(c), fd=sign*f(d);
+        for(let i=0;i<65;i++) {
+            if(fc<=fd) {b=d;d=c;fd=fc;c=b-ratio*(b-a);fc=sign*f(c);}
+            else {a=c;c=d;fc=fd;d=a+ratio*(b-a);fd=sign*f(d);}
+        }
+        return (a+b)/2;
+    }
+    function timeDomain(p) {
+        // Nur vorwärts gerichtete Würfe: vx bleibt bis zum Korb positiv.
+        // Bei konstantem Wind ist vx(t) monoton, daher genügen Anfang und Ende.
+        const valid=t=>{const a=target(t,p);return a.u>EPS && a.end.vx>EPS && a.v>=0;};
+        const lo=1e-4;
+        let hi=TMAX;
+        if (!valid(hi)) {
+            let a=lo,b=hi;
+            for(let i=0;i<65;i++) {const m=(a+b)/2;if(valid(m))a=m;else b=m;}
+            hi=a;
+        }
+        return [lo,hi];
+    }
+    function unique(a) { return a.filter(Number.isFinite).sort((a,b)=>a-b).filter((x,i,arr)=>!i||Math.abs(x-arr[i-1])>1e-6); }
+    // Nullstellen einschließlich Berührlösungen: logarithmisches Raster plus lokale Extrema.
+    function scan(f,lo,hi,N=650) {
+        if(!(hi>lo)) return {roots:[],mins:[]};
+        const ts=Array.from({length:N+1},(_,i)=>lo*(hi/lo)**(i/N));
+        const fs=ts.map(f), extra=[], mins=[];
+        for(let i=1;i<N;i++) {
+            if(fs[i]<=fs[i-1]&&fs[i]<=fs[i+1]) {const t=extremum(f,ts[i-1],ts[i+1]); extra.push(t); mins.push(t);}
+            else if(fs[i]>=fs[i-1]&&fs[i]>=fs[i+1]) extra.push(extremum(f,ts[i-1],ts[i+1],-1));
+        }
+        const nodes=unique([...ts,...extra]), roots=[];
+        for(let i=0;i<nodes.length;i++) {
+            const a=nodes[i], fa=f(a);
+            if(Math.abs(fa)<1e-7) roots.push(a);
+            if(i && fa*f(nodes[i-1])<0) roots.push(bisect(f,nodes[i-1],a));
+        }
+        return {roots:unique(roots),mins:unique(mins)};
+    }
+    function groundTime(u,v,p) {
+        const f=t=>state(t,u,v,p).y;
+        return f(TMAX)<0?bisect(f,0,TMAX):TMAX;
+    }
+    function timeAtX(x,u,v,p,tEnd) {
+        // Erster Vorwärtsdurchgang. Bei Gegenwind ggf. nur bis zum Umkehrpunkt suchen.
+        let hi=tEnd;
+        if(state(hi,u,v,p).vx<0) hi=bisect(t=>state(t,u,v,p).vx,0,hi);
+        if(state(hi,u,v,p).x<x-1e-7) return null;
+        return bisect(t=>state(t,u,v,p).x-x,0,hi);
+    }
+    function blockHeight(a,p) {
+        const t=timeAtX(p.xb,a.u,a.v,p,a.t);
+        return t===null?NaN:state(t,a.u,a.v,p).y;
+    }
+    function assess(a,p) {
+        const ground=groundTime(a.u,a.v,p);
+        const t=a.t??timeAtX(p.W,a.u,a.v,p,ground);
+        const end=t===null?null:state(t,a.u,a.v,p);
+        const tb=p.block?timeAtX(p.xb,a.u,a.v,p,ground):null;
+        const hb=tb===null?null:state(tb,a.u,a.v,p).y;
+        const gap=hb===null?null:hb-p.hb;
+        const hit=end!==null&&Math.abs(end.y-yK)<1e-6;
+        const down=end!==null&&end.vy<-1e-7;
+        const clear=!p.block||(gap!==null&&gap>=-1e-6);
+        return {...a,t,end,ground,hb,gap,hit,down,clear,ok:hit&&down&&clear};
+    }
+    function solve(mode,p) {
+        if(mode==='free') {const a=rad(val('angle')),v=val('v');return [assess({u:v*Math.cos(a),v:v*Math.sin(a),speed:v,angle:a},p)];}
+        const [lo,hi]=timeDomain(p);
+        let times=[];
+        if(mode==='angle') times=scan(t=>target(t,p).angle-rad(val('angle')),lo,hi).roots;
+        if(mode==='speed') times=scan(t=>target(t,p).speed-val('v'),lo,hi).roots;
+        if(mode==='boundary') times=scan(t=>blockHeight(target(t,p),p)-p.hb,lo,hi).roots;
+        if(mode==='optimal') {
+            // Nebenbedingungen trennen den zulässigen Zeitbereich in Intervalle.
+            const descending=t=>-target(t,p).end.vy;
+            const clearance=t=>blockHeight(target(t,p),p)-p.hb;
+            const cuts=unique([lo,hi,...scan(descending,lo,hi).roots,...(p.block?scan(clearance,lo,hi).roots:[])]);
+            const cost=t=>target(t,p).speed;
+            const candidates=[];
+            // Horizontale Eintrittsrichtung ist eine offene Grenze; nicht als Treffer ausgeben.
+            const valid=t=>descending(t)>1e-7&&(!p.block||clearance(t)>=-1e-7);
+            for(let i=0;i<cuts.length-1;i++) {
+                const a=cuts[i], b=cuts[i+1];
+                if(!valid((a+b)/2))continue;
+                const local=scan(cost,a,b,160).mins;
+                for(const t of [a,b,...local]) if(valid(t)) candidates.push(t);
+            }
+            // Einzelne zulässige Grenzpunkte ebenfalls berücksichtigen.
+            for(const t of cuts)if(valid(t))candidates.push(t);
+            if(candidates.length) {
+                candidates.sort((a,b)=>cost(a)-cost(b));
+                const best=candidates[0];
+                // Falls nur ein Infimum an der offenen Eintrittsgrenze existiert, kein falsches Minimum ausgeben.
+                const betterOpen=cuts.some(t=>Math.abs(descending(t))<1e-5&&(!p.block||clearance(t)>=-1e-7)&&cost(t)<cost(best)-1e-6);
+                if(!betterOpen) times=[best];
+            }
+        }
+        return unique(times).map(t=>assess(target(t,p),p)).sort((a,b)=>a.angle-b.angle);
+    }
+
+    // SVG-Diagramm mit identischem Maßstab in x- und y-Richtung.
+    function plot(solutions,p,mode) {
+        const svg=$('plot');
+        const L=61,R=20,T=18,B=51, width=800-L-R,height=440-T-B;
+        const all=solutions.map(a=>{
+            // Im inversen Modus endet die dargestellte Flugbahn am Zielpunkt.
+            const end=mode==='free'?a.ground:(a.t??a.ground);
+            return Array.from({length:321},(_,i)=>state(end*i/320,a.u,a.v,p));
+        });
+        const allPoints=all.flat();
+        let xmax=Math.max(p.W*1.12, ...allPoints.map(a=>a.x), 2);
+        let xmin=Math.min(0,...allPoints.map(a=>a.x));
+        // Extreme freie Würfe begrenzen die Ansicht auf den relevanten Zielbereich; Kurve wird abgeschnitten.
+        xmax=Math.min(xmax,Math.max(1.7*p.W,8));
+        xmin=Math.max(xmin,-Math.max(p.W*.4,2));
+        let ymax=Math.max(yK+.6,p.y0+.6,p.block?p.hb+.4:0,...allPoints.filter(a=>a.x>=xmin&&a.x<=xmax).map(a=>a.y+.25),4);
+        ymax=Math.min(ymax,30);
+        const scale=Math.min(width/(xmax-xmin),height/ymax);
+        const spanX=width/scale, spanY=height/scale;
+        const center=(xmax+xmin)/2;
+        xmin=Math.min(0,center-spanX/2); xmax=xmin+spanX; ymax=spanY;
+        const X=x=>L+(x-xmin)*scale, Y=y=>T+height-y*scale;
+        const line=(x1,y1,x2,y2,stroke='#d7dfe7',extra='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" ${extra}/>`;
+        const label=(x,y,tex,w=110,align='left')=>`<foreignObject x="${x}" y="${y}" width="${w}" height="35"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math math" style="text-align:${align}" data-tex="${esc(tex)}"></div></foreignObject>`;
+        const tick=span=>{const a=span/7,b=10**Math.floor(Math.log10(a));return [1,2,5,10].map(v=>v*b).find(v=>v>=a);};
+        const dx=tick(spanX),dy=tick(spanY);
+        let h=`<defs><clipPath id="chartClip"><rect x="${L}" y="${T}" width="${width}" height="${height}"/></clipPath></defs>`;
+        for(let x=Math.ceil(xmin/dx)*dx;x<=xmax+EPS;x+=dx) {
+            h+=line(X(x),T,X(x),Y(0)); h+=`<text class="axis" x="${X(x)}" y="${Y(0)+21}" text-anchor="middle">${Number(x.toFixed(5)).toString().replace('.',',')}</text>`;
+        }
+        for(let y=0;y<=ymax+EPS;y+=dy) {
+            h+=line(L,Y(y),800-R,Y(y));h+=`<text class="axis" x="${L-8}" y="${Y(y)+5}" text-anchor="end">${Number(y.toFixed(5)).toString().replace('.',',')}</text>`;
+        }
+        h+=line(L,Y(0),800-R,Y(0),'#64748b','stroke-width="1.4"');
+        h+=line(X(0),T,X(0),Y(0),'#64748b','stroke-width="1.4"');
+        h+=label(L-52,0,'y\\,[\\mathrm m]',85)+label(800-R-80,Y(0)+25,'x\\,[\\mathrm m]',80,'right');
+        h+=`<g clip-path="url(#chartClip)">`;
+        // Korb und Hindernis sind geometrische Zielmarken, keine Kollisionssimulation.
+        h+=line(X(p.W),Y(0),X(p.W),Y(yK),'#94a3b8','stroke-dasharray="5 5"');
+        h+=line(X(0),Y(yK),X(p.W),Y(yK),'#94a3b8','stroke-dasharray="4 5"');
+        if(p.block) {
+            const bx=X(p.xb),by=Y(p.hb);
+            h+=`<rect x="${bx-5}" y="${by}" width="10" height="${Y(0)-by}" fill="#94a3b8" opacity=".55"/>`;
+            h+=line(bx,by,bx,Y(0),'#64748b','stroke-width="2"');
+            h+=line(bx-11,by,bx+11,by,'#64748b','stroke-width="2"');
+        }
+        const colors=['#2367a0','#b56b22','#7854a4','#0e8582'];
+        solutions.forEach((a,i)=>{
+            const c=colors[i%colors.length];
+            const path=all[i].map((s,j)=>`${j?'L':'M'}${X(s.x).toFixed(2)},${Y(s.y).toFixed(2)}`).join(' ');
+            h+=`<path d="${path}" stroke="${c}" stroke-width="3" ${(!a.clear||(!a.down&&mode!=='free'))?'stroke-dasharray="7 5"':''} fill="none"/>`;
+            if(a.end)h+=`<circle cx="${X(p.W)}" cy="${Y(a.end.y)}" r="4.5" fill="${c}" stroke="white" stroke-width="1"/>`;
+            if(p.block&&a.hb!==null)h+=`<circle cx="${X(p.xb)}" cy="${Y(a.hb)}" r="4" fill="${a.clear?'#237553':'#b42329'}" stroke="white"/>`;
+            const len=49,ex=X(0)+len*Math.cos(a.angle),ey=Y(p.y0)-len*Math.sin(a.angle);
+            h+=line(X(0),Y(p.y0),ex,ey,c,'stroke-width="2"');
+            h+=`<path d="M${ex-9*Math.cos(a.angle-.48)},${ey+9*Math.sin(a.angle-.48)}L${ex},${ey}L${ex-9*Math.cos(a.angle+.48)},${ey+9*Math.sin(a.angle+.48)}" fill="none" stroke="${c}" stroke-width="2"/>`;
+        });
+        h+=`<circle cx="${X(0)}" cy="${Y(p.y0)}" r="7" fill="#d97706" stroke="#92400e" stroke-width="1.2"/>`;
+        const cx=X(p.W),cy=Y(yK);
+        h+=`<path d="M${cx-13},${cy}h26l-5,17h-16Z M${cx-13},${cy}l21,17 M${cx+13},${cy}l-21,17" stroke="#b56b22" stroke-width="1.5" fill="none"/><path d="M${cx+15},${cy-28}v32" stroke="#64748b" stroke-width="3"/><circle cx="${cx}" cy="${cy}" r="3" fill="#b56b22"/>`;
+        h+='</g>';
+        h+=label(Math.max(L,X(0)-45),Y(p.y0)+8,'y_0',45);
+        h+=label(Math.min(cx+20,730),cy-27,'y_K',58);
+        h+=label(cx-25,Y(0)+22,'W',50,'center');
+        if(p.block) {
+            h+=label(X(p.xb)+10,Y(p.hb)-25,'H_{\\mathrm{Block}}',115);
+            h+=label(X(p.xb)-50,Y(0)+22,'x_{\\mathrm{Block}}',100,'center');
+        }
+        svg.innerHTML=h;
+        $('legend').innerHTML=solutions.map((a,i)=>`<span><i class="swatch" style="border-color:${colors[i%colors.length]};border-top-style:${!a.clear||(!a.down&&mode!=='free')?'dashed':'solid'}"></i>${mspan(`\\varphi_0=${num(deg(a.angle),2)}^\\circ`)}${solutions.length>1?' – Flugbahn '+(i+1):''}</span>`).join('');
+    }
+    function displayResults(solutions,p,mode) {
+        $('results').innerHTML=solutions.length?solutions.map((a,i)=>{
+            let status,cls;
+            if(a.ok){status='Korb erreicht';cls='ok';}
+            else if(!a.clear){status='Hindernis nicht überwunden';cls='bad';}
+            else if(!a.end){status='Korbentfernung nicht erreicht';cls='bad';}
+            else if(!a.hit){status=mode==='free'&&a.down&&Math.abs(a.end.y-yK)<=.05?'Zielnähe (± 5 cm)':'Korb verfehlt';cls=mode==='free'&&a.down&&Math.abs(a.end.y-yK)<=.05?'neutral':'bad';}
+            else {status='Kein Eintritt von oben';cls='bad';}
+            const items=[`v_0=${num(a.speed)}\\,\\mathrm{m/s}`,`\\varphi_0=${num(deg(a.angle))}^\\circ`];
+            if(a.end)items.push(`t^*=${num(a.t,3)}\\,\\mathrm{s}`,`\\Delta y_K=${num(a.end.y-yK,3)}\\,\\mathrm{m}`,`\\alpha_K=${num(deg(Math.atan2(a.end.vy,a.end.vx)),1)}^\\circ`);
+            if(p.block&&a.gap!==null)items.push(`\\Delta H_{\\mathrm{Block}}=${num(a.gap,3)}\\,\\mathrm{m}`);
+            return `<div class="result"><strong class="${cls}">${solutions.length>1?(i+1)+'. ':''}${status}</strong>${items.map(mspan).join('')}</div>`;
+        }).join(''):'<div class="result bad"><strong>Keine passende Lösung im betrachteten Modellbereich.</strong></div>';
+        const info=[];
+        if(mode==='boundary') info.push('Grenzfall: Der Massenpunkt erreicht exakt die Hindernishöhe; in der Praxis ist eine Sicherheitsreserve erforderlich.');
+        if(mode==='optimal')info.push('Minimierung der Abwurfgeschwindigkeit bei Treffer von oben und ggf. Hindernisfreiheit. Eine offene Zulässigkeitsgrenze kann dazu führen, dass kein Minimum angenommen wird.');
+        if(mode!=='free')info.push('Inverse Berechnung für vorwärts gerichtete Flugbahnen mit Flugzeiten bis 20 s; berechnete Abwurfparameter sind nicht an die Slidergrenzen gebunden.');
+        if($('windOn').checked && p.k===0)info.push('Wind ist ohne Luftwiderstand wirkungslos.');
+        if(mode==='free')info.push('Zielnähe: höchstens 5 cm Höhenabweichung bei absteigender Flugbahn; kein exakter Treffer. Der Eintrittswinkel ist gegen die Horizontale gemessen.');
+        $('message').textContent=info.join(' ');
+    }
+    const formats={v:[2,'\\mathrm{m/s}'],angle:[1,'^\\circ'],W:[1,'\\mathrm m'],y0:[2,'\\mathrm m'],xb:[1,'\\mathrm m'],hb:[2,'\\mathrm m'],d:[2,'\\mathrm{N\\,s/m}'],m:[2,'\\mathrm{kg}'],wind:[1,'\\mathrm{m/s}']};
+    function update() {
+        let mode=$('mode').value;
+        if(mode==='boundary'&&!$('blockOn').checked){$('mode').value='free';mode='free';}
+        $('xb').max=(val('W')-.1).toFixed(1);
+        if(val('xb')>val('W')-.1) $('xb').value=$('xb').max;
+        const p=params();
+        $('row-v').hidden=!(mode==='free'||mode==='speed');
+        $('row-angle').hidden=!(mode==='free'||mode==='angle');
+        for(const id of ['blockGroup','row-xb','row-hb'])$(id).hidden=!p.block;
+        for(const id of ['row-d','row-m'])$(id).hidden=!$('dragOn').checked;
+        $('airGroup').hidden=!$('dragOn').checked&&!$('windOn').checked;
+        $('row-wind').hidden=$('windNote').hidden=!$('windOn').checked;
+        for(const [id,[n,unit]] of Object.entries(formats))math($('out-'+id),num(val(id),n)+(id==='angle'?'':'\\,')+unit);
+        math($('equation'),p.k>0?($('windOn').checked?'\\ddot{x}+\\frac{d}{m}\\dot{x}=\\frac{d}{m}v_{\\mathrm{Luft}},\\qquad \\ddot{y}+\\frac{d}{m}\\dot{y}=-g':'\\ddot{x}+\\frac{d}{m}\\dot{x}=0,\\qquad \\ddot{y}+\\frac{d}{m}\\dot{y}=-g'):'\\ddot{x}=0,\\qquad \\ddot{y}=-g');
+        const solutions=solve(mode,p);
+        plot(solutions,p,mode); displayResults(solutions,p,mode); renderMath();
+    }
+    document.querySelectorAll('input[type="range"]').forEach(el=>el.addEventListener('input',update));
+    for(const id of ['blockOn','dragOn','windOn'])$(id).addEventListener('change',update);
+    $('mode').addEventListener('change',()=>{if($('mode').value==='boundary')$('blockOn').checked=true;update();});
+    $('reset').addEventListener('click',()=>{
+        $('mode').value='free';
+        $('xb').max='4.9';
+        document.querySelectorAll('input').forEach(el=>{if(el.type==='checkbox')el.checked=el.defaultChecked;else el.value=el.defaultValue;});
+        update();
+    });
+    // Nach Laden von KaTeX auch dann korrekt rendern, wenn die erste Berechnung bereits erfolgt ist.
+    window.addEventListener('DOMContentLoaded',update);
+</script>
+</body>
+</html>
