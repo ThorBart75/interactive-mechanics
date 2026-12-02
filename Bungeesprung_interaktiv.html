@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bungee-Sprung – Bewegung und Seilkraft</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+          integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+            integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+    <style>
+        * { box-sizing:border-box; }
+        :root { --ink:#243447; --muted:#526171; --line:#d7dfe7; --blue:#2367a0; --green:#237553; --red:#b42329; --orange:#b56b22; --purple:#8052a5; }
+        body { margin:0; color:var(--ink); background:white; font:14px system-ui,sans-serif; }
+        main { max-width:1440px; margin:auto; padding:8px 12px; }
+        .toolbar,.playback,.legend { display:flex; flex-wrap:wrap; align-items:center; gap:7px 15px; padding:6px 0; }
+        .toolbar { border-bottom:1px solid var(--line); }
+        label { cursor:pointer; }
+        select,button { border:1px solid #aebac5; border-radius:4px; background:white; color:var(--ink); font:inherit; padding:5px 8px; }
+        button { cursor:pointer; } button:hover { background:#f1f5f9; }
+        #play { color:white; background:var(--blue); border-color:var(--blue); min-width:90px; }
+        input { accent-color:var(--blue); }
+        .workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,25%); gap:12px; align-items:start; padding-top:5px; }
+        .graph { min-width:0; }
+        .controls { display:grid; gap:8px; padding:8px 0 0 12px; border-left:1px solid var(--line); }
+        .parameter label { display:flex; justify-content:space-between; align-items:baseline; gap:5px; }
+        .parameter input { display:block; width:100%; margin:4px 0 0; height:18px; }
+        .parameter input:disabled { opacity:.4; }
+        .group { color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); padding:3px 0; }
+        .math { font-family:KaTeX_Main,"Cambria Math","Times New Roman",serif; }
+        .math .katex { font-size:1.04em; }
+        output { white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--blue); font-weight:600; }
+        .formula { display:flex; flex-wrap:wrap; justify-content:center; gap:5px 18px; padding:8px 4px; color:var(--muted); background:#f6f8fa; border-radius:4px; margin:4px 0; }
+        svg { display:block; width:100%; height:auto; overflow:hidden; background:white; }
+        svg text { fill:var(--muted); font:12px system-ui,sans-serif; }
+        .legend { justify-content:center; font-size:12px; }
+        .legend > span { display:inline-flex; align-items:center; gap:6px; }
+        .swatch { display:inline-block; width:23px; height:0; border-top:3px solid; }
+        .timeline { flex:1; min-width:110px; }
+        .results { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:6px; border-top:1px solid var(--line); padding-top:6px; }
+        .result { background:#f6f8fa; border-radius:4px; padding:7px; text-align:center; font-size:12px; }
+        .result strong { display:block; font-size:18px; color:var(--blue); margin-top:3px; font-variant-numeric:tabular-nums; }
+        .note { color:var(--muted); font-size:12px; line-height:1.4; margin:6px 0; }
+        [hidden] { display:none !important; }
+        @media(max-width:720px) { .workspace { grid-template-columns:1fr; } .controls { border-left:0; border-top:1px solid var(--line); padding:8px 0; grid-template-columns:repeat(2,minmax(0,1fr)); } .group,.controls>.note { grid-column:1/-1; } }
+    </style>
+</head>
+<body>
+<main>
+    <!-- Modellauswahl und getrennt schaltbare Erweiterungen -->
+    <div class="toolbar">
+        <label>Federmodell:
+            <select id="model">
+                <option value="linear">Linear</option>
+                <option value="nonlinear">Nichtlinear (progressiv)</option>
+            </select>
+        </label>
+        <label><input id="airOn" type="checkbox"> Luftwiderstand</label>
+        <label><input id="ropeOn" type="checkbox"> Seildämpfung</label>
+        <label><input id="compare" type="checkbox"> Beide Federmodelle vergleichen</label>
+        <button id="reset">Parameter zurücksetzen</button>
+    </div>
+    <div class="workspace">
+        <div class="graph">
+            <div class="formula">
+                <span class="math" id="equation">ÿ = g − Fₛ/m</span>
+                <span class="math" id="springLaw">Fꜰ = c Δl</span>
+                <span class="math" data-tex="\Delta l=\max(0,y-l_0)">Δl = max(0, y − l₀)</span>
+            </div>
+            <div class="formula" id="ropeLaw" hidden>
+                <span>Für <span class="math" data-tex="y\ge l_0">y ≥ l₀</span>:</span>
+                <span class="math" data-tex="F_S=\max\{0,F_F+d_S\dot y\}">Fₛ = max(0, Fꜰ + dₛ ẏ)</span>
+            </div>
+            <!-- Gemeinsame vertikale Positionsskala -->
+            <svg id="scene" viewBox="0 0 900 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animierter Bungee-Sprung und synchronisiertes Kraft-Positions-Diagramm">
+                <defs>
+                    <clipPath id="plotClip"><rect x="322" y="64" width="538" height="318"/></clipPath>
+                    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#b42329"/></marker>
+                    <g id="jumper">
+                        <circle cy="-20" r="7" fill="#d9b89d" stroke="#475569"/>
+                        <path d="M0 -12 V10 M0 -8 L-13 3 M0 -8 L13 3" stroke="#2367a0" stroke-width="6" stroke-linecap="round" fill="none"/>
+                        <path d="M0 10 L-9 24 M0 10 L9 24" stroke="#475569" stroke-width="5" stroke-linecap="round" fill="none"/>
+                        <rect x="-7" y="-3" width="14" height="6" rx="2" fill="#334155"/>
+                    </g>
+                </defs>
+                <text x="142" y="17" text-anchor="middle" style="font-size:15px;font-weight:650">Bewegung</text>
+                <text x="590" y="17" text-anchor="middle" style="font-size:15px;font-weight:650">Kraft-Positions-Diagramm</text>
+                <foreignObject x="260" y="32" width="62" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="math" data-tex="y\,[\mathrm{m}]">y [m]</div></foreignObject>
+                <foreignObject x="788" y="408" width="112" height="28"><div xmlns="http://www.w3.org/1999/xhtml" class="math" data-tex="F_S\,[\mathrm{N}]">Fₛ [N]</div></foreignObject>
+                <g id="grid"></g>
+                <rect x="15" y="56" width="113" height="8" rx="2" fill="#64748b"/>
+                <path d="M28 64 V95 M108 64 V95" stroke="#94a3b8" stroke-width="5"/>
+                <path d="M115 60 H150 V64" stroke="#64748b" stroke-width="5" fill="none"/>
+                <circle cx="150" cy="64" r="4" fill="#334155"/>
+                <g id="slackLine"><line id="slackMarker" x1="15" x2="860" stroke="#94a3b8" stroke-dasharray="5 5"/><text id="slackLabel" x="16">Seil gerade gespannt</text></g>
+                <g id="equilibriumLine"><line id="equilibriumMarker" x1="15" x2="860" stroke="#237553" stroke-dasharray="6 4"/><text id="equilibriumLabel" x="16" style="fill:#237553">Gleichgewichtslage</text></g>
+                <path id="rope" fill="none" stroke="#b37b32" stroke-width="2.8" stroke-linecap="round"/>
+                <g id="person"><use href="#jumper"/></g>
+                <g id="comparisonPerson" hidden opacity=".55"><circle r="15" fill="none" stroke="#8052a5" stroke-width="2" stroke-dasharray="4 3"/><use href="#jumper"/></g>
+                <line id="forceArrow" x1="186" x2="186" stroke="#b42329" stroke-width="2.5" marker-end="url(#arrow)"/>
+                <path d="M322 64 V382 H860" fill="none" stroke="#475569" stroke-width="1.5"/>
+                <g clip-path="url(#plotClip)">
+                    <path id="fullTrace" fill="none" stroke="#bac5d1" stroke-width="1.7" stroke-dasharray="4 3"/>
+                    <path id="comparisonFullTrace" fill="none" stroke="#8052a5" stroke-opacity=".3" stroke-width="1.7" stroke-dasharray="4 3"/>
+                    <path id="comparisonTrace" fill="none" stroke="#8052a5" stroke-width="1.9" stroke-dasharray="6 4"/>
+                    <path id="downTrace" fill="none" stroke="#2367a0" stroke-width="2.5"/>
+                    <path id="upTrace" fill="none" stroke="#b56b22" stroke-width="2.5"/>
+                </g>
+                <line id="positionLine" x1="150" stroke="#b42329" stroke-dasharray="4 4" stroke-width="1.3"/>
+                <line id="comparisonLine" x1="235" stroke="#8052a5" stroke-dasharray="4 4" stroke-width="1.1"/>
+                <circle id="comparisonPoint" r="5" fill="white" stroke="#8052a5" stroke-width="2"/>
+                <circle id="currentPoint" r="5.5" fill="#b42329" stroke="white" stroke-width="1.5"/>
+            </svg>
+            <div class="legend">
+                <span><i class="swatch" style="border-color:#2367a0"></i> Abwärtsbewegung</span>
+                <span><i class="swatch" style="border-color:#b56b22"></i> Aufwärtsbewegung</span>
+                <span><i class="swatch" style="border-color:#b42329"></i> Aktueller Zustand</span>
+                <span id="comparisonLegend" hidden><i class="swatch" style="border-color:#8052a5;border-top-style:dashed"></i><span id="comparisonName"></span></span>
+            </div>
+            <div class="playback">
+                <button id="play">▶ Start</button><button id="restart">↺ Neustart</button>
+                <label>Wiedergabe: <select id="speed"><option value="0.1">0,1×</option><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+                <input id="timeline" class="timeline" type="range" min="0" max="30" step="0.01" value="0" aria-label="Simulationszeit">
+                <output id="timeValue">0,00 s</output>
+            </div>
+            <div class="results">
+                <div class="result">Position <span class="math" data-tex="y(t)">y(t)</span><strong id="positionValue"></strong></div>
+                <div class="result">Geschwindigkeit <span class="math" data-tex="\dot y(t)">ẏ(t)</span><strong id="velocityValue"></strong></div>
+                <div class="result">Seilkraft <span class="math" data-tex="F_S(t)">Fₛ(t)</span><strong id="forceValue"></strong></div>
+                <div class="result">Seilverlängerung <span class="math" data-tex="\Delta l">Δl</span><strong id="extensionValue"></strong></div>
+                <div class="result">Bewegungszustand<strong id="phase" style="font-size:14px"></strong></div>
+            </div>
+            <div id="comparisonValues" class="note" hidden></div>
+        </div>
+        <div class="controls">
+            <div class="group">Modellparameter</div>
+            <div class="parameter"><label for="mass"><span>Masse <span class="math" data-tex="m">m</span></span><output id="massValue"></output></label><input id="mass" type="range" min="40" max="120" step="1" value="75"></div>
+            <div class="parameter"><label for="length"><span>Seillänge <span class="math" data-tex="l_0">l₀</span></span><output id="lengthValue"></output></label><input id="length" type="range" min="5" max="25" step="0.5" value="12"></div>
+            <div class="parameter"><label for="stiffness"><span>Anfangssteifigkeit <span class="math" data-tex="c">c</span></span><output id="stiffnessValue"></output></label><input id="stiffness" type="range" min="50" max="500" step="5" value="120"></div>
+            <div class="parameter" id="airControl" hidden><label for="air"><span>Luftwiderstand <span class="math" data-tex="d_L">dₗ</span></span><output id="airValue"></output></label><input id="air" type="range" min="0" max="40" step="1" value="8"></div>
+            <div class="parameter" id="ropeControl" hidden><label for="damping"><span>Seildämpfung <span class="math" data-tex="d_S">dₛ</span></span><output id="dampingValue"></output></label><input id="damping" type="range" min="0" max="160" step="2" value="30"></div>
+            <div class="group">Darstellung</div>
+            <label><input id="showEquilibrium" type="checkbox" checked> Gleichgewichtslage anzeigen</label>
+            <label><input id="showFullTrace" type="checkbox"> Gesamten Kraftverlauf einblenden</label>
+            <div class="group">Modellannahmen</div>
+            <div class="note">Start aus der Ruhe, Massenpunkt, ruhende Luft, keine Druckkraft im Seil. Position nach unten positiv. Keine Bodenbegrenzung. Nichtlineares Modell in Anlehnung an die Green-Lagrange-Verzerrung; keine experimentell kalibrierte Seilkennlinie.</div>
+        </div>
+    </div>
+</main>
+<script>
+"use strict";
+
+// Grundeinstellungen und Formatierung
+const $ = id => document.getElementById(id);
+const g = 9.81, duration = 30, sampleDt = 0.01, integrationDt = 0.001;
+const plot = { x0:322, x1:860, y0:64, y1:382 };
+let params, samples = [], comparisonSamples = [], time = 0, playing = false, lastFrame = null;
+let yMax = 40, fMax = 3000;
+const format = (n, digits=2) => n.toLocaleString("de-DE", {minimumFractionDigits:digits, maximumFractionDigits:digits});
+const set = (id, attrs) => { for (const [k,v] of Object.entries(attrs)) $(id).setAttribute(k,v); };
+const show = (id, visible) => { $(id).style.display = visible ? "" : "none"; };
+function tex(el, expression, fallback) {
+    if (window.katex) katex.render(expression, el, {throwOnError:false});
+    else el.textContent = fallback;
+}
+
+// Mechanisches Modell: Federkraft und Seildämpfung getrennt
+function readParameters() {
+    return {m:+$("mass").value, l0:+$("length").value, c:+$("stiffness").value,
+        dL:$("airOn").checked ? +$("air").value : 0,
+        dS:$("ropeOn").checked ? +$("damping").value : 0,
+        model:$("model").value};
+}
+function elasticForce(extension, p) {
+    const e = Math.max(0, extension);
+    // Beide Kennlinien besitzen die Anfangssteifigkeit c.
+    return p.c * (p.model === "nonlinear" ? e + e*e/(2*p.l0) : e);
+}
+function ropeForce(y, v, p) {
+    if (y < p.l0) return 0;
+    return Math.max(0, elasticForce(y-p.l0,p) + p.dS*v);
+}
+function acceleration(y,v,p) { return g-(p.dL*v+ropeForce(y,v,p))/p.m; }
+function equilibrium(p) {
+    const e = p.m*g/p.c;
+    // Stabile Auswertung der positiven Lösung der quadratischen Gleichung.
+    return p.l0 + (p.model === "nonlinear" ? 2*e/(1+Math.sqrt(1+2*e/p.l0)) : e);
+}
+function otherParams(p) { return {...p, model:p.model === "linear" ? "nonlinear" : "linear"}; }
+function analytical(p) { return p.model === "linear" && p.dL === 0 && p.dS === 0; }
+
+// Lineare, ungedämpfte Bewegung: analytische Lösung der drei Bewegungsphasen
+function analyticalState(t,p) {
+    const omega = Math.sqrt(p.c/p.m), tFall = Math.sqrt(2*p.l0/g), vFall = g*tFall;
+    const tMaximum = (Math.PI-Math.atan(vFall*omega/g))/omega;
+    const tRope = 2*tMaximum, period = 2*tFall+tRope, tau = t%period;
+    if (tau<tFall) return {y:0.5*g*tau*tau,v:g*tau};
+    if (tau<tFall+tRope) {
+        const s=tau-tFall;
+        return {y:p.l0+g/(omega*omega)*(1-Math.cos(omega*s))+vFall/omega*Math.sin(omega*s),v:g/omega*Math.sin(omega*s)+vFall*Math.cos(omega*s)};
+    }
+    const s=tau-tFall-tRope;
+    return {y:p.l0-vFall*s+0.5*g*s*s,v:-vFall+g*s};
+}
+
+// Nichtlineares Modell oder Dämpfung: numerische Integration (RK4)
+function rk4(y,v,h,p) {
+    const k1y=v, k1v=acceleration(y,v,p);
+    const k2y=v+h*k1v/2, k2v=acceleration(y+h*k1y/2,v+h*k1v/2,p);
+    const k3y=v+h*k2v/2, k3v=acceleration(y+h*k2y/2,v+h*k2v/2,p);
+    const k4y=v+h*k3v, k4v=acceleration(y+h*k3y,v+h*k3v,p);
+    return {y:y+h*(k1y+2*k2y+2*k3y+k4y)/6,v:v+h*(k1v+2*k2v+2*k3v+k4v)/6};
+}
+function simulate(p) {
+    const result=[];
+    let y=0,v=0;
+    const count=Math.round(duration/sampleDt), substeps=Math.round(sampleDt/integrationDt);
+    for (let i=0;i<=count;i++) {
+        const t=i*sampleDt;
+        if (analytical(p)) ({y,v}=analyticalState(t,p));
+        else if(i>0) for(let j=0;j<substeps;j++) ({y,v}=rk4(y,v,integrationDt,p));
+        result.push({t,y,v,f:ropeForce(y,v,p)});
+    }
+    return result;
+}
+function getState(t,p,series) {
+    let y,v;
+    if(analytical(p)) ({y,v}=analyticalState(t,p));
+    else {
+        const i=Math.min(series.length-2,Math.max(0,Math.floor(t/sampleDt)));
+        const a=series[i],b=series[i+1],q=Math.max(0,Math.min(1,(t-a.t)/sampleDt));
+        y=a.y+q*(b.y-a.y); v=a.v+q*(b.v-a.v);
+    }
+    return {y,v,f:ropeForce(y,v,p)};
+}
+
+// Gemeinsame Skalierung für Bewegung und Diagramm
+function niceStep(maximum,divisions=5) {
+    const raw=maximum/divisions,power=10**Math.floor(Math.log10(raw)),ratio=raw/power;
+    return (ratio<=1?1:ratio<=2?2:ratio<=5?5:10)*power;
+}
+function Y(y) { return plot.y0+y/yMax*(plot.y1-plot.y0); }
+function X(f) { return plot.x0+f/fMax*(plot.x1-plot.x0); }
+function pathFor(series) { return series.map((s,i)=>`${i?"L":"M"}${X(s.f).toFixed(2)},${Y(s.y).toFixed(2)}`).join(" "); }
+function setupAxes() {
+    // Auch beim Umschalten des Federmodells bleiben die Achsen identisch.
+    const all=[...samples,...comparisonSamples], pOther=otherParams(params);
+    const highestY=Math.max(equilibrium(params),equilibrium(pOther),...all.map(s=>s.y));
+    const highestF=Math.max(params.m*g,...all.map(s=>s.f));
+    const dy=niceStep(highestY*1.12),df=niceStep(highestF*1.12);
+    yMax=Math.ceil(highestY*1.12/dy)*dy; fMax=Math.ceil(highestF*1.12/df)*df;
+    let html="";
+    for(let y=0;y<=yMax+1e-8;y+=dy) {
+        const py=Y(y); html+=`<line x1="15" x2="860" y1="${py}" y2="${py}" stroke="#e0e5eb"/><text x="311" y="${py+4}" text-anchor="end">${format(y,0)}</text>`;
+    }
+    for(let f=0;f<=fMax+1e-8;f+=df) {
+        const px=X(f); html+=`<line x1="${px}" x2="${px}" y1="64" y2="382" stroke="#e0e5eb"/><text x="${px}" y="400" text-anchor="middle">${format(f,0)}</text>`;
+    }
+    $("grid").innerHTML=html;
+    const sy=Y(params.l0), ey=Y(equilibrium(params));
+    set("slackMarker",{y1:sy,y2:sy}); set("slackLabel",{y:sy-5});
+    set("equilibriumMarker",{y1:ey,y2:ey}); set("equilibriumLabel",{y:ey-5});
+    set("fullTrace",{d:pathFor(samples)});
+    set("comparisonFullTrace",{d:pathFor(comparisonSamples)});
+}
+function updateTraces(t,current) {
+    const paths={down:"",up:""};
+    const count=Math.min(samples.length-1,Math.floor(t/sampleDt));
+    let direction=null,previous=samples[0];
+    for(let i=0;i<=count+1;i++) {
+        const s=i>count?current:samples[i], next=s.v>=0?"down":"up";
+        const xy=`${X(s.f).toFixed(2)},${Y(s.y).toFixed(2)}`;
+        paths[next]+=next===direction?` L${xy}`:` M${X(previous.f).toFixed(2)},${Y(previous.y).toFixed(2)} L${xy}`;
+        previous=s;direction=next;
+    }
+    set("downTrace",{d:paths.down});set("upTrace",{d:paths.up});
+}
+
+// Animation, aktueller Zustand und Vergleichsmodell
+function render() {
+    const s=getState(time,params,samples),py=Y(s.y),px=X(s.f);
+    set("person",{transform:`translate(150 ${py})`});
+    if(s.y<params.l0) {
+        const slack=Math.max(0,Math.min(1,(params.l0-s.y)/params.l0)),bow=70*slack;
+        set("rope",{d:`M150 64 C${150-bow} ${64+55*slack},${150-bow} ${py+55*slack},150 ${py}`});
+    } else set("rope",{d:`M150 64 L150 ${py}`});
+    show("forceArrow",s.f>0.1);set("forceArrow",{y1:py,y2:py-(12+48*s.f/fMax)});
+    set("positionLine",{y1:py,y2:py,x2:px});set("currentPoint",{cx:px,cy:py});
+    updateTraces(time,s);
+    const compare=$("compare").checked,other=otherParams(params),q=getState(time,other,comparisonSamples);
+    $("comparisonPerson").toggleAttribute("hidden",!compare);
+    $("comparisonLegend").hidden=!compare;$("comparisonValues").hidden=!compare;
+    ["comparisonTrace","comparisonLine","comparisonPoint"].forEach(id=>show(id,compare));
+    show("comparisonFullTrace",compare && $("showFullTrace").checked);
+    if(compare) {
+        // Vergleichspfad nur bis zum aktuellen Simulationszeitpunkt zeichnen.
+        const count=Math.min(comparisonSamples.length-1,Math.floor(time/sampleDt));
+        set("comparisonTrace",{d:pathFor([...comparisonSamples.slice(0,count+1),q])});
+        set("comparisonPerson",{transform:`translate(235 ${Y(q.y)})`});
+        set("comparisonLine",{y1:Y(q.y),y2:Y(q.y),x2:X(q.f)});set("comparisonPoint",{cx:X(q.f),cy:Y(q.y)});
+        $("comparisonName").textContent=other.model==="linear"?"Lineares Vergleichsmodell":"Nichtlineares Vergleichsmodell";
+        $("comparisonValues").textContent="Vergleichsmodell zum selben Zeitpunkt: Position "+format(q.y)+" m · Seilkraft "+format(q.f,0)+" N";
+    }
+    $("timeline").value=time;$("timeValue").textContent=format(time)+" s";
+    $("positionValue").textContent=format(s.y)+" m";$("velocityValue").textContent=format(s.v)+" m/s";
+    $("forceValue").textContent=format(s.f,0)+" N";$("extensionValue").textContent=format(Math.max(0,s.y-params.l0))+" m";
+    $("phase").textContent=Math.abs(s.v)<.02?"Momentan in Ruhe":s.y<params.l0?(s.v>0?"Freie Abwärtsbewegung":"Freie Aufwärtsbewegung"):s.f<=.1?"Seil kraftfrei":s.v>0?"Belastung des Seils":"Entlastung des Seils";
+    show("equilibriumLine",$("showEquilibrium").checked);show("fullTrace",$("showFullTrace").checked);
+}
+function updateLabels() {
+    $("massValue").textContent=format(params.m,0)+" kg";
+    $("lengthValue").textContent=format(params.l0,1)+" m";
+    $("stiffnessValue").textContent=format(params.c,0)+" N/m";
+    $("airValue").textContent=format(params.dL,0)+" Ns/m";
+    $("dampingValue").textContent=format(params.dS,0)+" Ns/m";
+    $("airControl").hidden=!$("airOn").checked;$("ropeControl").hidden=!$("ropeOn").checked;
+    $("ropeLaw").hidden=!$("ropeOn").checked;
+    tex($("equation"),$("airOn").checked?String.raw`\ddot y+\frac{d_L}{m}\dot y=g-\frac{F_S}{m}`:String.raw`\ddot y=g-\frac{F_S}{m}`,$("airOn").checked?"ÿ + dₗ/m · ẏ = g − Fₛ/m":"ÿ = g − Fₛ/m");
+    if(params.model==="linear") tex($("springLaw"),String.raw`F_F=c\,\Delta l`,"Fꜰ = c Δl");
+    else tex($("springLaw"),String.raw`F_F=c\left(\Delta l+\frac{\Delta l^2}{2l_0}\right)`,"Fꜰ = c (Δl + Δl²/(2l₀))");
+    if(!$("ropeOn").checked) tex($("equation"),$("airOn").checked?String.raw`\ddot y+\frac{d_L}{m}\dot y=g-\frac{F_F}{m}`:String.raw`\ddot y=g-\frac{F_F}{m}`,$("airOn").checked?"ÿ + dₗ/m · ẏ = g − Fꜰ/m":"ÿ = g − Fꜰ/m");
+}
+function stop() { playing=false;lastFrame=null;$("play").textContent="▶ Start"; }
+function rebuild(keepTime=false) {
+    stop(); if(!keepTime)time=0;
+    params=readParameters();updateLabels();samples=simulate(params);comparisonSamples=simulate(otherParams(params));setupAxes();render();
+}
+function frame(timestamp) {
+    if(playing) {
+        if(lastFrame!==null) {
+            time+=Math.min((timestamp-lastFrame)/1000,.1)*+$("speed").value;
+            if(time>=duration){time=duration;stop();}render();
+        }
+        lastFrame=playing?timestamp:null;
+    }
+    requestAnimationFrame(frame);
+}
+$("play").addEventListener("click",()=>{if(playing){stop();return;}if(time>=duration)time=0;playing=true;lastFrame=null;$("play").textContent="Ⅱ Pause";});
+$("restart").addEventListener("click",()=>{stop();time=0;render();});
+$("timeline").addEventListener("input",()=>{stop();time=+$("timeline").value;render();});
+["mass","length","stiffness","air","damping","airOn","ropeOn"].forEach(id=>$(id).addEventListener("input",()=>rebuild()));
+// Beim Modellwechsel denselben Zeitpunkt beibehalten, um direkt zu vergleichen.
+$("model").addEventListener("change",()=>rebuild(true));
+["showEquilibrium","showFullTrace","compare"].forEach(id=>$(id).addEventListener("change",render));
+$("reset").addEventListener("click",()=>{
+    const defaults={mass:75,length:12,stiffness:120,air:8,damping:30,model:"linear",speed:1};
+    Object.entries(defaults).forEach(([id,value])=>$(id).value=value);
+    ["airOn","ropeOn","compare","showFullTrace"].forEach(id=>$(id).checked=false);
+    $("showEquilibrium").checked=true;rebuild();
+});
+document.addEventListener("DOMContentLoaded",()=>{
+    document.querySelectorAll("[data-tex]").forEach(el=>tex(el,el.dataset.tex,el.textContent));
+    rebuild();requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>
