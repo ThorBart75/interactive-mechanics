@@ -7,20 +7,25 @@
 
   <style>
     body {
-      margin: 0;
-      background: #101923;
-      color: white;
-      font: 16px system-ui, sans-serif;
-    }
+		margin: 0;
+		height: 100dvh;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		background: transparent;
+		color: white;
+		font: 16px system-ui, sans-serif;
+	}
 
-    main {
-      position: relative;
-      overflow: hidden;
-      height: 100vh;
-      height: 100dvh;
-      --position: 50%;
-      --anteil: 0.5;
-    }
+	main {
+		position: relative;
+		overflow: hidden;
+		--position: 50%;
+		--bildformat: 1.7777778;
+
+		width: min(100vw, calc(100dvh * var(--bildformat)));
+		aspect-ratio: var(--bildformat);
+	}
 
     img {
       position: absolute;
@@ -160,8 +165,29 @@
 
   <script>
     const vergleich = document.querySelector('main');
+	const referenzbild = document.getElementById('bildA');
     const regler = document.getElementById('regler');
     const tasten = document.querySelectorAll('.moduswahl button');
+	
+	function bildformatAnpassen() {
+    if (referenzbild.naturalWidth > 0 &&
+        referenzbild.naturalHeight > 0) {
+
+        const bildformat =
+            referenzbild.naturalWidth /
+            referenzbild.naturalHeight;
+
+        vergleich.style.setProperty(
+            '--bildformat', bildformat
+        );
+		}
+	}
+
+	referenzbild.addEventListener('load', bildformatAnpassen);
+
+	if (referenzbild.complete) {
+		bildformatAnpassen();
+	}
 
     function modusWaehlen(modus) {
       vergleich.dataset.modus = modus;
