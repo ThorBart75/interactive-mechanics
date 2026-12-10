@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore – Drehen wir jetzt durch?</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+          integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+            integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+<style>
+    :root { color-scheme: light; --ink:#253449; --muted:#58697c; --blue:#245ba6; --red:#b83236; --line:#dce4ec; --grid:#e8edf2; --paper:#fff; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; min-height:100%; background:#fff; color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; font-size:14px; }
+    body { font-variant-numeric:tabular-nums; }
+    main { height:100vh; height:100dvh; min-height:420px; display:flex; flex-direction:column; gap:8px; padding:10px 12px 8px; }
+    .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .control { display:flex; align-items:center; gap:8px; }
+    .initial { flex:1 1 270px; }
+    .initial input { flex:1; min-width:90px; }
+    input[type=range] { accent-color:var(--blue); cursor:pointer; }
+    input[type=checkbox] { accent-color:var(--blue); }
+    output { font-weight:650; white-space:nowrap; min-width:3.4em; text-align:right; }
+    button { font:inherit; font-weight:600; color:var(--ink); background:#fff; border:1px solid #b9c8d8; border-radius:5px; padding:5px 10px; cursor:pointer; white-space:nowrap; }
+    button:hover:not(:disabled) { background:#edf3fa; }
+    button:disabled,input:disabled { opacity:.45; cursor:not-allowed; }
+    button:focus-visible,input:focus-visible { outline:2px solid #245ba6; outline-offset:3px; }
+    .legend { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:12px; }
+    .legend > span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+    .sample { display:inline-block; width:24px; border-top:2.5px solid var(--blue); }
+    .sample.static { border-top:2px dashed var(--red); }
+    .workspace { flex:1; min-height:0; display:grid; grid-template-columns:minmax(230px, .75fr) minmax(0,2fr); gap:10px; }
+    .system { min-height:0; border:1px solid var(--line); border-radius:7px; padding:8px 10px; display:flex; flex-direction:column; gap:5px; }
+    .section-title { font-size:14px; font-weight:650; }
+    .params { font-size:12px; display:grid; grid-template-columns:1fr 1fr; gap:2px 6px; color:var(--muted); }
+    .params span { white-space:nowrap; }
+    .mechanism { flex:1; min-height:100px; width:100%; display:block; }
+    .scrub { display:flex; align-items:center; gap:7px; font-size:13px; }
+    .scrub input { flex:1; min-width:40px; }
+    .readout { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; font-size:12px; }
+    .readout div { display:flex; justify-content:space-between; gap:5px; padding:3px 4px; background:#f3f6fa; border-radius:3px; }
+    .readout strong { color:var(--blue); font-weight:650; white-space:nowrap; }
+    .kinread { display:contents; }
+    .kinread[hidden] { display:none; }
+    .charts { min-width:0; min-height:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:8px; }
+    .charts.with-kin { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .chart { min-width:0; min-height:0; border:1px solid var(--line); border-radius:7px; display:flex; flex-direction:column; overflow:hidden; padding:4px 4px 1px; }
+    .chart[hidden] { display:none; }
+    .chart-title { margin:0 6px; display:flex; justify-content:space-between; align-items:baseline; gap:5px; font-size:13px; font-weight:650; }
+    .chart-title > span:first-child { min-width:0; }
+    .chart-title .value .katex { font-size:1em; }
+    .chart-title .value { font-size:12px; color:var(--blue); white-space:nowrap; }
+    .chart-values { display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; gap:1px; line-height:1.2; }
+    .chart-title .static-value { color:var(--red); font-size:12px; white-space:nowrap; }
+    .chart-title .static-value .katex { font-size:1em; }
+    .chart svg { width:100%; flex:1; min-height:0; display:block; overflow:visible; touch-action:none; }
+    .chart svg:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
+    .foot { color:var(--muted); font-size:11.5px; line-height:1.35; display:flex; gap:12px; justify-content:space-between; align-items:flex-start; }
+    #status { color:#785012; font-weight:600; flex:1; }
+    #status:empty, #status[hidden] { display:none; }
+    .foot .model { flex:2; }
+    .math { display:inline-block; white-space:nowrap; }
+    .math .katex { font-size:1.04em; font-weight:normal; }
+    .chart-title .math .katex, .readout .math .katex { font-size:1.03em; }
+    .svg-math, .svg-math.math { display:block; font-size:11px; line-height:1.25; white-space:nowrap; pointer-events:none; }
+    .svg-math .katex { font-size:1em; }
+    foreignObject { overflow:visible; pointer-events:none; }
+    .axis { stroke:#647489; stroke-width:1; }
+    .gridline { stroke:var(--grid); stroke-width:1; }
+    .zero { stroke:#8795a5; stroke-width:1.1; }
+    .tick { fill:var(--muted); font-size:11px; }
+    .axislabel { fill:var(--ink); font-size:11px; }
+    .curve { fill:none; stroke:var(--blue); stroke-width:2.4; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+    .staticcurve { fill:none; stroke:var(--red); stroke-width:1.8; stroke-dasharray:5 4; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+    .cursor { stroke:#617386; stroke-width:1.1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
+    @media(max-width:850px) {
+        main { padding:8px; gap:6px; }
+        .toolbar { gap:7px; }
+        .workspace { grid-template-columns:minmax(190px,.7fr) minmax(0,2fr); gap:6px; }
+        .system { padding:6px; }
+        .chart-title { font-size:12px; }
+        .charts { gap:5px; }
+    }
+    @media(max-width:620px) {
+        main { height:auto; min-height:100dvh; }
+        .workspace { display:flex; flex-direction:column; }
+        .mechanism { height:240px; flex:none; }
+        .charts,.charts.with-kin { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:none; grid-auto-rows:170px; }
+        .foot { flex-direction:column; gap:3px; }
+    }
+    @media(max-width:360px) { .charts,.charts.with-kin { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+    <div class="toolbar">
+        <label class="control initial" for="phi0"><strong>Initiale Auslenkung <span class="math" data-tex="\varphi_0">φ<sub>0</sub></span></strong><input id="phi0" type="range" min="0" max="90" step="1" value="40"><output id="phi0out" for="phi0">40°</output></label>
+        <label class="control"><input id="kin" type="checkbox"> Kinematik einblenden</label>
+        <button id="play" type="button">▶ Start</button>
+        <button id="reset" type="button">Zurücksetzen</button>
+    </div>
+    <div class="legend">
+        <span><i class="sample"></i> Reaktionskraft (Kinetik)</span>
+        <span><i class="sample static"></i> Statischer Anteil (Gewichtskraft)</span>
+        <span><span class="math" data-tex="\varphi">φ</span> nimmt in Bewegungsrichtung ab →</span>
+    </div>
+    <div class="workspace">
+        <section class="system" aria-label="Mechanisches Modell und Winkelposition">
+            <div class="section-title">Wurfmechanismus</div>
+            <div class="params">
+                <span><span class="math" data-tex="m_B=0{,}62\,\mathrm{kg}">m<sub>B</sub> = 0,62 kg</span></span><span><span class="math" data-tex="m_G=5{,}00\,\mathrm{kg}">m<sub>G</sub> = 5,00 kg</span></span>
+                <span><span class="math" data-tex="l_B=0{,}80\,\mathrm{m}">l<sub>B</sub> = 0,80 m</span></span><span><span class="math" data-tex="l_G=0{,}35\,\mathrm{m}">l<sub>G</sub> = 0,35 m</span></span>
+                <span><span class="math" data-tex="g=9{,}81\,\mathrm{m/s^2}">g = 9,81 m/s²</span></span><span><span class="math" data-tex="\dot{\varphi}_0=0">φ̇<sub>0</sub> = 0</span></span>
+            </div>
+            <svg id="mechanism" class="mechanism" viewBox="0 0 300 255" aria-label="Katapult mit gemeinsamer polarer Basis; A im Drehpunkt, B am langen Armende, G am kurzen Armende" role="img">
+                <defs>
+                    <marker id="axis-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#66778a"/></marker>
+                    <marker id="basis-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#247b80"/></marker>
+                    <marker id="reaction-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#245ba6"/></marker>
+                </defs>
+                <path d="M148 121L113 236H183Z" fill="#edf1f5" stroke="#7c8998" stroke-width="2"/>
+                <path d="M87 236H209" stroke="#66778a" stroke-width="3"/>
+                <path d="M97 237l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7m20-7l-7 7" stroke="#b2bdc9" stroke-width="1"/>
+                <path d="M148 121H284M148 121V12" stroke="#9caabb" stroke-width="1" stroke-dasharray="3 4" fill="none" marker-end="url(#axis-arrow)"/>
+                <foreignObject x="286" y="115" width="20" height="18"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" data-tex="x">x</div></foreignObject><foreignObject x="152" y="0" width="20" height="18"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" data-tex="y">y</div></foreignObject>
+                <path id="orbit" stroke="#b8c5d3" stroke-width="1.3" stroke-dasharray="4 4" fill="none"/>
+                <path id="start-arm" stroke="#aebbc9" stroke-width="5" stroke-dasharray="5 5" fill="none"/>
+                <path id="arm" stroke="#65788a" stroke-width="8" stroke-linecap="round" fill="none"/>
+                <g id="counter"><rect x="-15" y="-17" width="30" height="34" rx="3" fill="#94a5b7" stroke="#56687a" stroke-width="1.2"/></g>
+                <g id="ball"><circle r="12" fill="#dc995d" stroke="#965019" stroke-width="1.3"/><path d="M-12 0H12M0-12V12M-9-8Q0 0-9 8M9-8Q0 0 9 8" fill="none" stroke="#965019" stroke-width=".9"/></g>
+                <path id="basis-r" stroke="#247b80" stroke-width="1.5" marker-end="url(#basis-arrow)"/><path id="basis-p" stroke="#247b80" stroke-width="1.5" marker-end="url(#basis-arrow)"/>
+                <foreignObject id="basis-rl" width="46" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="color:#247b80" data-tex="\boldsymbol{e}_r">eᵣ</div></foreignObject><foreignObject id="basis-pl" width="46" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="color:#247b80" data-tex="\boldsymbol{e}_\varphi">eφ</div></foreignObject>
+                <path id="angle" fill="none" stroke="#65788a" stroke-width="1.2"/><foreignObject id="anglelabel" width="46" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="color:#253449" data-tex="\varphi">φ</div></foreignObject>
+                <circle cx="148" cy="121" r="5" fill="#26394b" stroke="#fff" stroke-width="1.2"/><foreignObject x="137" y="128" width="20" height="18"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" data-tex="A">A</div></foreignObject>
+                <foreignObject id="balllabel" width="46" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="color:#965019" data-tex="B">B</div></foreignObject><foreignObject id="counterlabel" width="46" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="color:#56687a" data-tex="G">G</div></foreignObject>
+            </svg>
+            <label class="scrub" for="pos"><strong><span class="math" data-tex="\varphi">φ</span></strong><input id="pos" type="range" min="0" max="1000" step="1" value="0"><output id="posout" for="pos">40,0°</output></label>
+            <div class="readout" aria-label="Aktuelle Kraftkomponenten">
+                <div><span><span class="math" data-tex="A_r">A<sub>r</sub></span></span><strong id="read-Ar"></strong></div><div><span><span class="math" data-tex="A_\varphi">A<sub>φ</sub></span></span><strong id="read-Ap"></strong></div>
+                <div><span><span class="math" data-tex="B_r">B<sub>r</sub></span></span><strong id="read-Br"></strong></div><div><span><span class="math" data-tex="B_\varphi">B<sub>φ</sub></span></span><strong id="read-Bp"></strong></div>
+                <section id="kinread" class="kinread" hidden><div><span><span class="math" data-tex="\dot{\varphi}">φ̇</span></span><strong id="read-w"></strong></div><div><span><span class="math" data-tex="\ddot{\varphi}">φ̈</span></span><strong id="read-a"></strong></div></section>
+            </div>
+        </section>
+        <section id="charts" class="charts" aria-label="Winkelabhängige Diagramme">
+            <div class="chart" data-key="Ar"><div class="chart-title"><span><span class="math" data-tex="A_r">A<sub>r</sub></span> – Lager</span><span class="chart-values"><span class="value" aria-label="Reaktionskraft"></span><span class="static-value" aria-label="Statischer Kraftanteil"></span></span></div><svg tabindex="0" role="img" aria-label="Radiale Auflagerkraft A r über dem Winkel; Pfeiltasten ändern die Winkelposition"></svg></div>
+            <div class="chart" data-key="Ap"><div class="chart-title"><span><span class="math" data-tex="A_\varphi">A<sub>φ</sub></span> – Lager</span><span class="chart-values"><span class="value" aria-label="Reaktionskraft"></span><span class="static-value" aria-label="Statischer Kraftanteil"></span></span></div><svg tabindex="0" role="img" aria-label="Tangentiale Auflagerkraft A phi über dem Winkel"></svg></div>
+            <div class="chart" data-key="w" hidden><div class="chart-title"><span><span class="math" data-tex="\dot{\varphi}">φ̇</span> – Winkelgeschw.</span><span class="value"></span></div><svg tabindex="0" role="img" aria-label="Winkelgeschwindigkeit über dem Winkel"></svg></div>
+            <div class="chart" data-key="Br"><div class="chart-title"><span><span class="math" data-tex="B_r">B<sub>r</sub></span> – Ball</span><span class="chart-values"><span class="value" aria-label="Reaktionskraft"></span><span class="static-value" aria-label="Statischer Kraftanteil"></span></span></div><svg tabindex="0" role="img" aria-label="Radiale Kontaktkraft B r über dem Winkel"></svg></div>
+            <div class="chart" data-key="Bp"><div class="chart-title"><span><span class="math" data-tex="B_\varphi">B<sub>φ</sub></span> – Ball</span><span class="chart-values"><span class="value" aria-label="Reaktionskraft"></span><span class="static-value" aria-label="Statischer Kraftanteil"></span></span></div><svg tabindex="0" role="img" aria-label="Tangentiale Kontaktkraft B phi über dem Winkel"></svg></div>
+            <div class="chart" data-key="a" hidden><div class="chart-title"><span><span class="math" data-tex="\ddot{\varphi}">φ̈</span> – Winkelbeschl.</span><span class="value"></span></div><svg tabindex="0" role="img" aria-label="Winkelbeschleunigung über dem Winkel"></svg></div>
+        </section>
+    </div>
+    <div class="foot"><span class="model">Idealmodell: masseloser Wurfarm, Ball bis <span class="math" data-tex="\varphi=-90^\circ">φ = −90°</span> fest mitrotierend (rechnerisch fortgesetzte Bindung, kein Abwurfmodell). Winkelanimation, keine reale Zeitdarstellung. Rot gestrichelt: Gewichtskraftanteile bei gleicher Winkelposition.</span><span id="status" role="status" aria-live="polite" hidden><span class="math" data-tex="\varphi_0=90^\circ">φ₀ = 90°</span>: instabiles Gleichgewicht. Aus exakter Ruhelage keine Bewegung.</span></div>
+</main>
+<script>
+    'use strict';
+    // Modellparameter und Vorzeichenkonvention entsprechend LE 11.2.
+    const mB = 0.62, mG = 5, lB = 0.80, lG = 0.35, g = 9.81;
+    const thetaA = mB*lB*lB + mG*lG*lG;
+    const delta = mB*lB - mG*lG;
+    const kappa = delta*g/thetaA;
+    const rad = Math.PI/180;
+    const $ = id => document.getElementById(id);
+    const format = (v, n=1) => (Math.abs(v)<0.5*10**(-n) ? 0 : v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
+    // KaTeX wie in den anderen Explore-Anwendungen; lesbarer Offline-Ersatz.
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    function math(el,tex,fallback) {
+        if(el.dataset.renderedTex===tex && el.dataset.renderedEngine===(window.katex?'katex':'fallback')) return;
+        el.classList.add('math');
+        el.dataset.renderedTex=tex;
+        el.dataset.renderedEngine=window.katex?'katex':'fallback';
+        if(window.katex) window.katex.render(tex,el,{throwOnError:false});
+        else if(fallback!==undefined) el.textContent=fallback;
+    }
+    function renderMath(root=document) {
+        root.querySelectorAll('[data-tex]').forEach(el=>math(el,el.dataset.tex));
+    }
+    const texNum = (v,n=1) => format(v,n).replace(/\./g,'{\\,}').replace(',', '{,}').replace('−','-');
+    const texUnit = unit => ({N:'\\mathrm{N}', 'rad/s':'\\mathrm{rad/s}', 'rad/s²':'\\mathrm{rad/s^2}'})[unit];
+    function showValue(el,v,n,unit) {
+        math(el,texNum(v,n)+'\\,'+texUnit(unit),`${format(v,n)} ${unit}`);
+    }
+    function showAngle(el,v,n) { math(el,texNum(v,n)+'^\\circ',`${format(v,n)}°`); }
+    function svgMath(x,y,width,tex,fallback,align='left',color='var(--ink)') {
+        return `<foreignObject x="${x}" y="${y}" width="${width}" height="18"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="text-align:${align};color:${color}" data-tex="${esc(tex)}">${esc(fallback)}</div></foreignObject>`;
+    }
+    let phi0 = 40, progress = 0, running = false, frame = 0, lastTime = null;
+    const charts = [...document.querySelectorAll('.chart')];
+    // Feste Ordinatenskalierung für den gesamten Reglerbereich: direkte Vergleichbarkeit.
+    const config = {
+        Ar:{unit:'N',lo:-120,hi:60,ticks:[-120,-90,-60,-30,0,30,60],stat:'Ars'},
+        Ap:{unit:'N',lo:0,hi:60,ticks:[0,15,30,45,60],stat:'Aps'},
+        Br:{unit:'N',lo:-8,hi:20,ticks:[-8,0,8,16,20],stat:'Brs'},
+        Bp:{unit:'N',lo:0,hi:14,ticks:[0,4,8,12,14],stat:'Bps'},
+        w:{unit:'rad/s',lo:-8,hi:0,ticks:[-8,-6,-4,-2,0]},
+        a:{unit:'rad/s²',lo:-14,hi:0,ticks:[-14,-10,-5,0]}
+    };
+    function equilibrium() { return phi0 === 90; }
+    function currentPhi() { return equilibrium() ? 90 : phi0-(phi0+90)*progress; }
+    // Auswertung der analytischen Lösungen. Bei 90° in exakter Ruhelage
+    // wird ausschließlich der stationäre Zustand ausgewertet, keine Grenzbahn.
+    function values(degrees, initial=phi0) {
+        const p=degrees*rad, s=Math.sin(p), c=Math.abs(degrees)===90 ? 0 : Math.cos(p);
+        const w2=Math.max(0,2*kappa*(s-Math.sin(initial*rad)));
+        const a=kappa*c;
+        const Ars=(mB+mG)*g*s, Aps=(mB+mG)*g*c, Brs=mB*g*s, Bps=mB*g*c;
+        return {Ar:Ars+delta*w2,Ap:Aps-delta*a,Br:Brs+mB*lB*w2,Bp:Bps-mB*lB*a,Ars,Aps,Brs,Bps,w:-Math.sqrt(w2),a,w2};
+    }
+    function setAttrs(el, attrs) { for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value); }
+    function point(deg,length) { const p=deg*rad; return [148+length*Math.cos(p),121-length*Math.sin(p)]; }
+    function linePath(a,b) { return `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    function positionLabel(id,p,dx,dy) { setAttrs($(id),{x:p[0]+dx,y:p[1]+dy-11}); }
+    function updateMechanism(p) {
+        const B=point(p,-91), G=point(p,40), A=[148,121];
+        $('arm').setAttribute('d',linePath(B,G));
+        $('start-arm').setAttribute('d',linePath(point(phi0,-91),point(phi0,40)));
+        $('ball').setAttribute('transform',`translate(${B.join(' ')})`);
+        $('counter').setAttribute('transform',`translate(${G.join(' ')}) rotate(${-p})`);
+        positionLabel('balllabel',B,-18,-13); positionLabel('counterlabel',G,19,-13);
+        const pr=p*rad, r=[148+65*Math.cos(pr),121-65*Math.sin(pr)], q=[148-42*Math.sin(pr),121-42*Math.cos(pr)];
+        $('basis-r').setAttribute('d',linePath(A,r)); $('basis-p').setAttribute('d',linePath(A,q));
+        positionLabel('basis-rl',r,5,-3); positionLabel('basis-pl',q,-6,-5);
+        const arc=Array.from({length:61},(_,i)=>point(p*i/60,25));
+        $('angle').setAttribute('d',arc.map((xy,i)=>`${i?'L':'M'}${xy.join(' ')}`).join(' '));
+        positionLabel('anglelabel',point(p/2,36),0,3);
+        const orbit=equilibrium()?[]:Array.from({length:121},(_,i)=>point(phi0-(phi0+90)*i/120,-91));
+        $('orbit').setAttribute('d',orbit.map((xy,i)=>`${i?'L':'M'}${xy.join(' ')}`).join(' '));
+    }
+    // Jeder SVG-Plot wird an seine tatsächlich verfügbare Fläche angepasst.
+    function buildChart(chart) {
+        if(chart.hidden) return;
+        const svg=chart.querySelector('svg'), key=chart.dataset.key, cfg=config[key];
+        const rect=svg.getBoundingClientRect();
+        if(rect.width<30||rect.height<30) return;
+        const W=rect.width,H=rect.height,L=39,R=18,T=17,B=29;
+        const pw=W-L-R,ph=H-T-B;
+        if(pw<=5||ph<=5)return;
+        const from=phi0,to=-90, x=p=>L+(from-p)/(from-to)*pw, y=v=>T+(cfg.hi-v)/(cfg.hi-cfg.lo)*ph;
+        svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+        let markup='';
+        const yticks = ph<115?cfg.ticks.filter((v,i)=>i===0||i===cfg.ticks.length-1||v===0||i%2===0):cfg.ticks;
+        for(const v of yticks){ const yy=y(v);markup+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" class="${v===0?'zero':'gridline'}"/>${svgMath(0,yy-7,L-5,texNum(v,0),format(v,0),'right','var(--muted)')}`; }
+        const step=pw<220?45:30;
+        let xticks=[from];
+        for(let v=Math.floor((from-1)/step)*step;v>to;v-=step){if(Math.abs(x(v)-x(from))>23&&Math.abs(x(v)-x(to))>25)xticks.push(v);}
+        xticks.push(to);
+        for(const p of xticks){ const xx=x(p); markup+=`<line x1="${xx}" y1="${T}" x2="${xx}" y2="${H-B}" class="gridline"/>${svgMath(xx-23,H-B+3,46,texNum(p,0)+'^\\circ',format(p,0)+'°','center','var(--muted)')}`; }
+        markup+=`<path d="M${L} ${T}V${H-B}H${W-R}" class="axis" fill="none"/>${svgMath(L,T-17,75,texUnit(cfg.unit),cfg.unit)}${svgMath(L+pw/2-20,H-15,40,'\\varphi','φ','center')}`;
+        if(!equilibrium()){
+            const samples=Array.from({length:241},(_,i)=>{const p=from+(to-from)*i/240;return {p,...values(p)};});
+            const path=field=>samples.map((v,i)=>`${i?'L':'M'}${x(v.p).toFixed(2)} ${y(v[field]).toFixed(2)}`).join(' ');
+            if(cfg.stat)markup+=`<path d="${path(cfg.stat)}" class="staticcurve"/>`;
+            markup+=`<path d="${path(key)}" class="curve"/>`;
+        }
+        markup+=`<line data-cursor class="cursor" y1="${T}" y2="${H-B}"/><circle data-point r="4" fill="#245ba6" stroke="white" stroke-width="1"/>`;
+        if(cfg.stat)markup+=`<circle data-static r="3" fill="white" stroke="#b83236" stroke-width="1.6"/>`;
+        svg.innerHTML=markup;
+        renderMath(svg);
+        chart.mapping={x,y,L,pw,from,to};
+    }
+    function redraw(){ charts.forEach(buildChart);update(); }
+    function update() {
+        const p=currentPhi(),v=values(p);
+        showAngle($('phi0out'),phi0,0);
+        showAngle($('posout'),p,1);
+        $('pos').value=Math.round(progress*1000);
+        $('pos').setAttribute('aria-valuetext',`${format(p,1)} Grad`);
+        $('play').disabled=equilibrium(); $('pos').disabled=equilibrium();
+        $('play').textContent=running?'❚❚ Pause':progress>=1?'↻ Neu starten':progress>0?'▶ Weiter':'▶ Start';
+        $('status').hidden=!equilibrium();
+        updateMechanism(p);
+        for(const chart of charts){
+            const key=chart.dataset.key,cfg=config[key];
+            showValue($(`read-${key}`),v[key],2,cfg.unit);
+            showValue(chart.querySelector('.value'),v[key],2,cfg.unit);
+            // Statischen Vergleichswert an derselben Winkelposition anzeigen.
+            if(cfg.stat)showValue(chart.querySelector('.static-value'),v[cfg.stat],2,cfg.unit);
+            if(chart.hidden||!chart.mapping)continue;
+            const svg=chart.querySelector('svg'),{x,y}=chart.mapping,xx=x(p);
+            const cursor=svg.querySelector('[data-cursor]'),point=svg.querySelector('[data-point]');
+            if(!cursor||!point)continue;
+            setAttrs(cursor,{x1:xx,x2:xx});setAttrs(point,{cx:xx,cy:y(v[key])});
+            if(cfg.stat)setAttrs(svg.querySelector('[data-static]'),{cx:xx,cy:y(v[cfg.stat])});
+        }
+    }
+    function stop(){running=false;if(frame)cancelAnimationFrame(frame);frame=0;lastTime=null;}
+    // Bewusst gleichmäßiger Winkeldurchlauf, keine numerische Zeitintegration.
+    function animate(now){
+        if(!running)return;
+        if(lastTime!==null)progress=Math.min(1,progress+Math.min(now-lastTime,100)*0.0001*180/(phi0+90));
+        lastTime=now;
+        if(progress>=1){stop();update();return;}
+        update();frame=requestAnimationFrame(animate);
+    }
+    $('play').addEventListener('click',()=>{
+        if(equilibrium())return;
+        if(running){stop();update();return;}
+        if(progress>=1)progress=0;
+        running=true;lastTime=null;update();frame=requestAnimationFrame(animate);
+    });
+    $('phi0').addEventListener('input',()=>{stop();phi0=Number($('phi0').value);progress=0;redraw();});
+    $('pos').addEventListener('input',()=>{stop();progress=Number($('pos').value)/1000;update();});
+    $('kin').addEventListener('change',()=>{
+        const show=$('kin').checked;$('charts').classList.toggle('with-kin',show);$('kinread').hidden=!show;
+        for(const chart of charts)if(['w','a'].includes(chart.dataset.key))chart.hidden=!show;
+        redraw();
+    });
+    $('reset').addEventListener('click',()=>{stop();phi0=40;progress=0;$('phi0').value=40;$('kin').checked=false;$('kin').dispatchEvent(new Event('change'));});
+    // Durch Ziehen im Diagramm kann dieselbe Winkelposition in allen Plots gewählt werden.
+    for(const chart of charts){
+        const svg=chart.querySelector('svg');
+        const choose=e=>{if(equilibrium()||!chart.mapping)return;stop();const rect=svg.getBoundingClientRect(),{L,pw}=chart.mapping;progress=Math.max(0,Math.min(1,(e.clientX-rect.left-L)/pw));update();};
+        svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);choose(e);});
+        svg.addEventListener('pointermove',e=>{if(svg.hasPointerCapture(e.pointerId))choose(e);});
+        svg.addEventListener('keydown',e=>{if(equilibrium()||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();stop();progress=e.key==='Home'?0:e.key==='End'?1:Math.max(0,Math.min(1,progress+(e.key==='ArrowRight'?.01:-.01)));update();});
+    }
+    const observer=new ResizeObserver(()=>redraw());observer.observe($('charts'));
+    charts.forEach(chart=>observer.observe(chart));
+    // Das defer-Skript ist bei DOMContentLoaded geladen (oder offline fehlgeschlagen).
+    window.addEventListener('DOMContentLoaded',()=>{renderMath();redraw();});
+    redraw();
+</script>
+</body>
+</html>
